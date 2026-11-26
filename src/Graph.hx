@@ -19,7 +19,14 @@ class Graph {
 		assert(level >= 3);
 		final ps = level == 3 ? null : nodes[level - 4];
 		final ns = nodes[level - 3];
-		final pop = ps == null ? sum(indices.map(i -> popcount(i))) : sum(indices.map(i -> ps[i].pop));
+		var pop = 0;
+		if (ps == null) {
+			for (i in indices)
+				pop += popcount(i);
+		} else {
+			for (i in indices)
+				pop += ps[i].pop;
+		}
 		maxPopulation = max(maxPopulation, pop);
 		ns.push({
 			indexInLevel: ns.length,

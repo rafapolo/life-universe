@@ -11,12 +11,17 @@ class Decoder {
 		var len = pixels.length;
 		while (pixels[len - 1] & 0xffffff == 0)
 			len--;
-		final ints = [];
+		// run-length decode into a preallocated typed array
+		var total = 0;
+		for (i in 0...len)
+			total += ((pixels[i] >> 19) & 31) + 1;
+		final ints = new js.lib.Int32Array(total);
+		var k = 0;
 		for (i in 0...len) {
 			final num = pixels[i] & 0x7ffff;
 			final count = ((pixels[i] >> 19) & 31) + 1;
-			for (i in 0...count) {
-				ints.push(num);
+			for (_ in 0...count) {
+				ints[k++] = num;
 			}
 		}
 		assert(ints.length % 4 == 0);

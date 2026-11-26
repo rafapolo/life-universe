@@ -80,17 +80,22 @@ class Decoder {
 	decodeGraph(pixels) {
 		let len = pixels.length;
 		while((pixels[len - 1] & 16777215) == 0) --len;
-		let ints = [];
+		let total = 0;
 		let _g = 0;
 		let _g1 = len;
-		while(_g < _g1) {
-			let i = _g++;
+		while(_g < _g1) total += (pixels[_g++] >> 19 & 31) + 1;
+		let ints = new Int32Array(total);
+		let k = 0;
+		let _g2 = 0;
+		let _g3 = len;
+		while(_g2 < _g3) {
+			let i = _g2++;
 			let num = pixels[i] & 524287;
 			let count = (pixels[i] >> 19 & 31) + 1;
-			let _g1 = 0;
-			while(_g1 < count) {
-				++_g1;
-				ints.push(num);
+			let _g = 0;
+			while(_g < count) {
+				++_g;
+				ints[k++] = num;
 			}
 		}
 		if(ints.length % 4 != 0) {
@@ -98,9 +103,9 @@ class Decoder {
 		}
 		let numNodes = ints.length >> 2;
 		let level = 3;
-		let _g2 = 0;
-		while(_g2 < numNodes) {
-			let i = _g2++;
+		let _g4 = 0;
+		while(_g4 < numNodes) {
+			let i = _g4++;
 			if(i > 0 && ints[i - 1] != 0 && ints[i] == 0) {
 				++level;
 			}
@@ -396,36 +401,22 @@ class Graph {
 		}
 		let ps = level == 3 ? null : this.nodes[level - 4];
 		let ns = this.nodes[level - 3];
-		let pop;
+		let pop = 0;
 		if(ps == null) {
-			let result = new Array(indices.length);
 			let _g = 0;
-			let _g1 = indices.length;
-			while(_g < _g1) {
-				let i = _g++;
-				let i1 = indices[i];
-				i1 = (i1 & 1431655765) + (i1 >> 1 & 1431655765);
+			while(_g < indices.length) {
+				let i = indices[_g];
+				++_g;
+				let i1 = i;
+				i1 = (i & 1431655765) + (i >> 1 & 1431655765);
 				i1 = (i1 & 858993459) + (i1 >> 2 & 858993459);
 				i1 = (i1 & 252645135) + (i1 >> 4 & 252645135);
 				i1 = (i1 & 16711935) + (i1 >> 8 & 16711935);
-				result[i] = (i1 & 65535) + (i1 >> 16);
+				pop += (i1 & 65535) + (i1 >> 16);
 			}
-			let res = 0;
-			let _g2 = 0;
-			while(_g2 < result.length) res += result[_g2++];
-			pop = res;
 		} else {
-			let result = new Array(indices.length);
 			let _g = 0;
-			let _g1 = indices.length;
-			while(_g < _g1) {
-				let i = _g++;
-				result[i] = ps[indices[i]].pop;
-			}
-			let res = 0;
-			let _g2 = 0;
-			while(_g2 < result.length) res += result[_g2++];
-			pop = res;
+			while(_g < indices.length) pop += ps[indices[_g++]].pop;
 		}
 		let a = this.maxPopulation;
 		this.maxPopulation = a > pop ? a : pop;
@@ -1368,6 +1359,7 @@ class MouseController {
 MouseController.__name__ = true;
 class PNGLoader {
 	static loadImages(sources,onFinished,onError) {
+		let native = typeof DecompressionStream !== 'undefined';
 		let _g = [];
 		let _g1 = 0;
 		while(_g1 < sources.length) {
@@ -1379,21 +1371,119 @@ class PNGLoader {
 				}
 				return response.arrayBuffer();
 			}).then(function(buf) {
-				return format_png_Tools.extract32(new format_png_Reader(new haxe_io_BytesInput(haxe_io_Bytes.ofData(buf))).read());
+				if(native) {
+					return PNGLoader.decodeNative(buf);
+				} else {
+					return Promise.resolve(PNGLoader.decodeFormat(buf));
+				}
 			}));
 		}
 		Promise.all(_g).then(function(pngs) {
-			let onFinished1 = onFinished;
-			let _g = [];
-			let _g1 = 0;
-			while(_g1 < pngs.length) _g.push(Array.from(new Uint32Array(pngs[_g1++].b.buffer)));
-			onFinished1(_g);
+			onFinished(pngs);
 		}).catch(function(error) {
 			$global.console.error(error);
 			if(onError != null) {
 				onError();
 			}
 		});
+	}
+	static decodeFormat(buf) {
+		return new Uint32Array(format_png_Tools.extract32(new format_png_Reader(new haxe_io_BytesInput(haxe_io_Bytes.ofData(buf))).read()).b.bufferValue);
+	}
+	static decodeNative(buf) {
+		let view = new DataView(buf);
+		let bytes = new Uint8Array(buf);
+		let pos = 8;
+		let width = 0;
+		let height = 0;
+		let colorType = -1;
+		let idat = [];
+		_hx_loop1: while(pos + 8 <= bytes.length) {
+			let len = view.getUint32(pos);
+			let type = String.fromCodePoint(bytes[pos + 4]) + String.fromCodePoint(bytes[pos + 5]) + String.fromCodePoint(bytes[pos + 6]) + String.fromCodePoint(bytes[pos + 7]);
+			let data = pos + 8;
+			switch(type) {
+			case "IDAT":
+				idat.push(bytes.subarray(data,data + len));
+				break;
+			case "IEND":
+				break _hx_loop1;
+			case "IHDR":
+				width = view.getUint32(data);
+				height = view.getUint32(data + 4);
+				colorType = bytes[data + 9];
+				if(bytes[data + 8] != 8 || colorType != 2 && colorType != 6 || bytes[data + 12] != 0) {
+					return Promise.resolve(PNGLoader.decodeFormat(buf));
+				}
+				break;
+			default:
+			}
+			pos = data + len + 4;
+		}
+		let stream = new Blob(idat).stream().pipeThrough(new DecompressionStream('deflate'));
+		return new Response(stream).arrayBuffer().then(function(raw) {
+			return PNGLoader.unfilter(new Uint8Array(raw),width,height,colorType == 6 ? 4 : 3);
+		});
+	}
+	static unfilter(raw,w,h,bpp) {
+		let stride = w * bpp;
+		let prev = new Uint8Array(stride);
+		let cur = new Uint8Array(stride);
+		let out = new Uint32Array(w * h);
+		let src = 0;
+		let o = 0;
+		let _g = 0;
+		while(_g < h) {
+			++_g;
+			let filter = raw[src++];
+			let _g1 = 0;
+			while(_g1 < stride) {
+				let i = _g1++;
+				let x = raw[src++];
+				let a = i >= bpp ? cur[i - bpp] : 0;
+				let b = prev[i];
+				let tmp;
+				switch(filter) {
+				case 0:
+					tmp = x;
+					break;
+				case 1:
+					tmp = x + a;
+					break;
+				case 2:
+					tmp = x + b;
+					break;
+				case 3:
+					tmp = x + (a + b >> 1);
+					break;
+				case 4:
+					let c = i >= bpp ? prev[i - bpp] : 0;
+					let p = a + b - c;
+					let a1 = p - a;
+					let pa = a1 < 0 ? -a1 : a1;
+					let a2 = p - b;
+					let pb = a2 < 0 ? -a2 : a2;
+					let a3 = p - c;
+					let pc = a3 < 0 ? -a3 : a3;
+					tmp = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
+					break;
+				default:
+					throw haxe_Exception.thrown("invalid PNG filter " + filter);
+				}
+				cur[i] = tmp;
+			}
+			let i = 0;
+			let _g2 = 0;
+			while(_g2 < w) {
+				++_g2;
+				out[o++] = (bpp == 4 ? cur[i + 3] : 255) << 24 | cur[i] << 16 | cur[i + 1] << 8 | cur[i + 2];
+				i += bpp;
+			}
+			let t = prev;
+			prev = cur;
+			cur = t;
+		}
+		return out;
 	}
 }
 PNGLoader.__name__ = true;

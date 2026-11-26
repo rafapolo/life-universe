@@ -17,12 +17,18 @@ Based on **[Life Universe](https://oimo.io/works/life/)** by [saharan](https://g
 
 **Build**
 - The original needs `../Pot`, `../Muun` and `../Std`, which are not in its repository (they are git-ignored). Here they are a git submodule ([saharan/haxelibs](https://github.com/saharan/haxelibs)), so the project builds without them.
-- The compiled `main.js` is committed to `docs/` and served by GitHub Pages.
+- A GitHub Actions workflow (`.github/workflows/pages.yml`) compiles the Haxe sources and deploys `docs/` to GitHub Pages on every push to `main`. Haxe, `format` and `hgsl` are pinned. The script URL gets the commit hash (`main.js?v=<sha>`), so browsers never run a stale build. A prebuilt `docs/main.js` is also committed, so the page runs locally without Haxe.
 
 **Fixes**
 - If a data PNG failed to load, the page stayed on "Loading..." forever because the error was swallowed. It now shows an error message, and the same happens when WebGL 2 is not available.
 - HTTP failures (404 etc.) when fetching the PNGs are now detected.
 - Removed a reference to a non-existent `#text` element and added `<!doctype html>`.
+
+**Faster startup** (page ready in ~260–290 ms instead of ~580 ms on localhost)
+- The data PNGs are now decoded with the browser's native `DecompressionStream` and a small JS unfilter, instead of a pure-Haxe inflate with CRC and Adler-32 checks. The output was checked pixel-for-pixel against the old decoder. The Haxe decoder remains as a fallback for browsers without `DecompressionStream`.
+- The decoded pixels are passed on as a `Uint32Array` instead of being copied with `Array.from`. Graph decoding uses a preallocated typed array and no per-node `map` or closure allocations.
+- `<link rel="preload">` starts the three PNG downloads in parallel with `main.js` instead of after it.
+- The PNGs were losslessly recompressed with `oxipng` (−220 KB, pixels verified identical).
 
 **Removed**
 - The speed slider and its on-screen label.
