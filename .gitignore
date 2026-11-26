@@ -1,0 +1,3 @@
+docs/generator/
+*.map
+.DS_Store

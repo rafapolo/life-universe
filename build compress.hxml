@@ -1,0 +1,5 @@
+-cp src
+-cp haxelibs/Std/src
+-D analyzer-optimize
+-main generator.Compress
+--jvm docs/generator/compress.jar

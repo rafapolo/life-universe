@@ -1,0 +1,3 @@
+[submodule "haxelibs"]
+	path = haxelibs
+	url = https://github.com/saharan/haxelibs.git

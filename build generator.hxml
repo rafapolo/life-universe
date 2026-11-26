@@ -1,0 +1,9 @@
+-cp src
+-cp haxelibs/Pot/src
+-cp haxelibs/Muun/src
+-cp haxelibs/Std/src
+-L hgsl
+-D analyzer-optimize
+-D js-es=6
+--main generator.Main
+--js docs/generator/main.js
