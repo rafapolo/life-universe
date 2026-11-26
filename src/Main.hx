@@ -4,8 +4,6 @@ import js.lib.Uint32Array;
 import muun.la.Vec2;
 import muun.la.Vec3;
 import pot.core.App;
-import pot.graphics.bitmap.Bitmap;
-import pot.graphics.bitmap.BitmapGraphics;
 import pot.graphics.gl.FrameBuffer;
 import pot.graphics.gl.Graphics;
 import pot.graphics.gl.Shader;
@@ -43,24 +41,8 @@ class Main extends App {
 	var lastTopTilesW:Int = -1;
 	var lastTopTilesH:Int = -1;
 	var lastAnimFrame:Int = -1;
-	var lastSpeedStr:String = null;
 	var controller:Controller;
 
-	var barW:Float = 200;
-	final barH:Float = 30;
-	final barH2:Float = 5;
-	final barW2:Float = 10;
-	final barPad:Float = 4;
-	var barT:Float = 0.3;
-	var barX:Float = 50;
-	var barY:Float = 50;
-	var heat:Float = 0;
-
-	var speedText:Bitmap;
-	var speedTextTexture:Texture;
-	var speedTextG:BitmapGraphics;
-
-	var speedTextFocusAlpha:Float = 0.3;
 
 	override function setup():Void {
 		pot.frameRate(Fixed(60));
@@ -68,9 +50,7 @@ class Main extends App {
 		g = new Graphics(canvas);
 		g.init2D();
 
-		speedText = new Bitmap(256, 32);
-		speedTextG = speedText.getGraphics();
-		speedTextTexture = g.loadBitmap(speedText);
+		g.defaultUniformMap.set(GolShader.uniforms.heat.name, Float(0));
 
 		function onDecoded(decoder: Decoder) {
 			graph = decoder.graph;
@@ -114,7 +94,7 @@ class Main extends App {
 			decoder.decodeAnim(pixelData[1]);
 			decoder.decodeLocation(pixelData[2]);
 			onDecoded(decoder);
-		}, () -> showError("Falha ao carregar os arquivos de dados. Sirva esta pasta por HTTP (ex.: <code>python3 -m http.server</code>) em vez de abrir o arquivo direto."));
+		}, () -> showError("Failed to load data files. Serve this folder over HTTP (e.g. <code>python3 -m http.server</code>) instead of opening it as a file."));
 	}
 
 	public static function showError(html:String):Void {
@@ -279,54 +259,8 @@ class Main extends App {
 	}
 
 	override function update():Void {
-		barW = min(500, pot.width * 0.5);
-		barX = pot.width * 0.5 - barW * 0.5 - barPad;
-		barY = pot.height - barH - barPad * 2 - 30;
-		controller.setBar(barX, barY, barW, barH, barPad);
-
-		controller.update(pot.width, pot.height, heat);
-
-		canvas.style.cursor = controller.barFocus ? "pointer" : null;
-		barT = controller.barT;
-
-		speedTextFocusAlpha += ((controller.barFocus ? 1 : 0.3) - speedTextFocusAlpha) * 0.2;
-
-		final minStep = 1e-4;
-		final coeff = 16 / 0.7;
-		final speed = Math.pow(2, (barT - 0.3) * coeff) + mix(minStep - Math.pow(2, -0.3 * coeff), 0, clamp(barT / 0.3, 0, 1));
-
-		final base = speed < 1 ? 10000 : speed < 10 ? 1000 : speed < 100 ? 100 : speed < 1000 ? 10 : 1;
-		final roundedSpeed = Math.round(speed * base) / base;
-		var speedStr = "x" + roundedSpeed;
-		final expectedLength = roundedSpeed < 1 ? 7 : 6;
-		if (roundedSpeed < 1000 && speedStr.length < expectedLength) {
-			if (speedStr.indexOf(".") == -1)
-				speedStr += ".";
-			while (speedStr.length < expectedLength)
-				speedStr += "0";
-		}
-		if (speedStr != lastSpeedStr) {
-			lastSpeedStr = speedStr;
-			renderSpeedText(speedStr);
-		}
-
-		universe.step(speed);
-
-		heat = Math.log(speed) * 0.05;
-		g.defaultUniformMap.set(GolShader.uniforms.heat.name, Float(heat));
-	}
-
-	function renderSpeedText(speedStr:String):Void {
-		speedTextG.font("Courier New", 20, Bold, Monospace);
-		speedTextG.textAlign(Center);
-		speedTextG.textBaseline(Middle);
-		speedTextG.clear(0, 0, 0, 0);
-		speedTextG.strokeWidth(8);
-		speedTextG.strokeColor(0, 0, 0, 0.5);
-		speedTextG.strokeText(speedStr, speedText.width * 0.5, speedText.height * 0.5);
-		speedTextG.fillColor(1, 1, 1);
-		speedTextG.fillText(speedStr, speedText.width * 0.5, speedText.height * 0.5);
-		g.loadBitmapTo(speedTextTexture, speedText);
+		controller.update(pot.width, pot.height, 0);
+		universe.step(1);
 	}
 
 	override function draw():Void {
@@ -350,12 +284,7 @@ class Main extends App {
 
 		g.screen(pot.width, pot.height);
 		g.inScene(() -> {
-			final bgColor = Vec3.zero;
-			if (heat < 0)
-				bgColor <<= Vec3.of(0, -heat * 0.1, -heat * 0.4);
-			if (heat > 0)
-				bgColor <<= Vec3.of(heat * 0.4, heat * 0.1, 0);
-			g.color(bgColor, 1 / (1 + (heat > 0 ? heat * heat * 4 : -heat * 4)));
+			g.color(0, 0, 0, 1);
 			g.fullScreenRect();
 
 			g.blend(Add);
@@ -363,28 +292,13 @@ class Main extends App {
 			g.fullScreenRect();
 			g.resetShader();
 			g.blend();
-
-			g.color(0, 0, 0, 0.4);
-			g.rect(barX, barY, barW + barPad * 2, barH + barPad * 2);
-			g.color(0.7, 0.7, 0.7);
-			g.rect(barX + barPad, barY + barPad + barH * 0.5 - barH2 * 0.5, barW * barT, barH2);
-			g.color(0.5, 0.5, 0.5);
-			g.rect(barX + barPad + 0.3 * barW - barW2 * 0.25, barY + barPad, barW2 * 0.5, barH);
-			g.color(1, 1, 1);
-			g.rect(barX + barPad + barT * (barW - barW2), barY + barPad, barW2, barH);
-
-			g.texture(speedTextTexture);
-			g.color(1, speedTextFocusAlpha);
-			g.rect(barX + barPad + barT * barW - speedTextTexture.width * 0.5, barY - speedTextTexture.height, speedTextTexture.width,
-				speedTextTexture.height);
-			g.noTexture();
 		});
 	}
 
 	static function main():Void {
 		final canvas:js.html.CanvasElement = cast Browser.document.getElementById("canvas");
 		if (canvas.getContext("webgl2") == null) {
-			showError("WebGL 2 não está disponível neste navegador.");
+			showError("WebGL 2 is not available in this browser.");
 			return;
 		}
 		new Main(canvas);

@@ -954,17 +954,6 @@ class Main extends pot_core_App {
 		this._hx_constructor(canvas,inputTarget,captureKey,captureWheel);
 	}
 	_hx_constructor(canvas,inputTarget,captureKey,captureWheel) {
-		this.speedTextFocusAlpha = 0.3;
-		this.heat = 0;
-		this.barY = 50;
-		this.barX = 50;
-		this.barT = 0.3;
-		this.barPad = 4;
-		this.barW2 = 10;
-		this.barH2 = 5;
-		this.barH = 30;
-		this.barW = 200;
-		this.lastSpeedStr = null;
 		this.lastAnimFrame = -1;
 		this.lastTopTilesH = -1;
 		this.lastTopTilesW = -1;
@@ -978,9 +967,7 @@ class Main extends pot_core_App {
 		this.pot.frameRate(pot_core_FrameRate.Fixed(60));
 		this.g = new pot_graphics_gl_Graphics(this.canvas);
 		this.g.init2D();
-		this.speedText = new pot_graphics_bitmap_Bitmap(256,32);
-		this.speedTextG = this.speedText.g;
-		this.speedTextTexture = this.g.loadBitmap(pot_graphics_bitmap_BitmapSource.fromBitmap(this.speedText));
+		this.g.defaultUniformMap.h[GolShader.uniforms.heat.name] = pot_graphics_gl_UniformValue.Float(0);
 		let _gthis = this;
 		let onDecoded = function(decoder) {
 			_gthis.graph = decoder.graph;
@@ -1002,7 +989,7 @@ class Main extends pot_core_App {
 			decoder.decodeLocation(pixelData[2]);
 			onDecoded(decoder);
 		},function() {
-			Main.showError("Falha ao carregar os arquivos de dados. Sirva esta pasta por HTTP (ex.: <code>python3 -m http.server</code>) em vez de abrir o arquivo direto.");
+			Main.showError("Failed to load data files. Serve this folder over HTTP (e.g. <code>python3 -m http.server</code>) instead of opening it as a file.");
 		});
 	}
 	samplePatterns() {
@@ -1241,47 +1228,8 @@ class Main extends pot_core_App {
 		this.universe.normalizeZoom(this.pot.width);
 	}
 	update() {
-		let b = this.pot.width * 0.5;
-		this.barW = 500 < b ? 500 : b;
-		this.barX = this.pot.width * 0.5 - this.barW * 0.5 - this.barPad;
-		this.barY = this.pot.height - this.barH - this.barPad * 2 - 30;
-		this.controller.setBar(this.barX,this.barY,this.barW,this.barH,this.barPad);
-		this.controller.update(this.pot.width,this.pot.height,this.heat);
-		this.canvas.style.cursor = this.controller.barFocus ? "pointer" : null;
-		this.barT = this.controller.barT;
-		this.speedTextFocusAlpha += ((this.controller.barFocus ? 1 : 0.3) - this.speedTextFocusAlpha) * 0.2;
-		let a = 1e-4 - Math.pow(2,-6.85714285714285676);
-		let a1 = this.barT / 0.3;
-		let speed = Math.pow(2,(this.barT - 0.3) * 22.8571428571428577) + (a + (0 - a) * (a1 < 0 ? 0 : a1 > 1 ? 1 : a1));
-		let base = speed < 1 ? 10000 : speed < 10 ? 1000 : speed < 100 ? 100 : speed < 1000 ? 10 : 1;
-		let roundedSpeed = Math.round(speed * base) / base;
-		let speedStr = "x" + roundedSpeed;
-		let expectedLength = roundedSpeed < 1 ? 7 : 6;
-		if(roundedSpeed < 1000 && speedStr.length < expectedLength) {
-			if(speedStr.indexOf(".") == -1) {
-				speedStr += ".";
-			}
-			while(speedStr.length < expectedLength) speedStr += "0";
-		}
-		if(speedStr != this.lastSpeedStr) {
-			this.lastSpeedStr = speedStr;
-			this.renderSpeedText(speedStr);
-		}
-		this.universe.step(speed);
-		this.heat = Math.log(speed) * 0.05;
-		this.g.defaultUniformMap.h[GolShader.uniforms.heat.name] = pot_graphics_gl_UniformValue.Float(this.heat);
-	}
-	renderSpeedText(speedStr) {
-		this.speedTextG.c2d.font = "bold" + " " + 20 + "px \"" + "Courier New" + "\", " + "monospace";
-		this.speedTextG.c2d.textAlign = "center";
-		this.speedTextG.c2d.textBaseline = "middle";
-		this.speedTextG.clearImpl(0,0,0,0);
-		this.speedTextG.c2d.lineWidth = 8;
-		this.speedTextG.strokeColorImpl(0,0,0,0.5);
-		this.speedTextG.c2d.strokeText(speedStr,this.speedText.width * 0.5,this.speedText.height * 0.5);
-		this.speedTextG.fillColorImpl(1,1,1,1);
-		this.speedTextG.c2d.fillText(speedStr,this.speedText.width * 0.5,this.speedText.height * 0.5);
-		this.g.loadBitmapTo(this.speedTextTexture,pot_graphics_bitmap_BitmapSource.fromBitmap(this.speedText));
+		this.controller.update(this.pot.width,this.pot.height,0);
+		this.universe.step(1);
 	}
 	draw() {
 		this.g.defaultUniformMap.h[GolShader.uniforms.translation.name] = pot_graphics_gl_UniformValue.Vec2(this.input.mouse.x - this.pot.width * 0.5,this.input.mouse.y - this.pot.height * 0.5);
@@ -1301,38 +1249,11 @@ class Main extends pot_core_App {
 		this.g.screen(this.pot.width,this.pot.height);
 		let _this = this.g;
 		_this.beginScene();
-		let bgColor_x = 0;
-		let bgColor_y = 0;
-		let bgColor_z = 0;
-		if(this.heat < 0) {
-			let b = new muun_la__$Vec3_Vec3Data(0,-this.heat * 0.1,-this.heat * 0.4);
-			bgColor_x = b.x;
-			bgColor_y = b.y;
-			bgColor_z = b.z;
-		}
-		if(this.heat > 0) {
-			let b = new muun_la__$Vec3_Vec3Data(this.heat * 0.4,this.heat * 0.1,0);
-			bgColor_x = b.x;
-			bgColor_y = b.y;
-			bgColor_z = b.z;
-		}
-		let a1 = 1 / (1 + (this.heat > 0 ? this.heat * this.heat * 4 : -this.heat * 4));
-		if(a1 == null) {
-			a1 = 1;
-		}
 		let _this1 = this.g.localObjWriter;
-		let a2 = a1;
-		if(a2 == null) {
-			a2 = 1;
-		}
-		let a3 = a2;
-		if(a3 == null) {
-			a3 = 1;
-		}
-		_this1.cr = bgColor_x;
-		_this1.cg = bgColor_y;
-		_this1.cb = bgColor_z;
-		_this1.ca = a3;
+		_this1.cr = 0;
+		_this1.cg = 0;
+		_this1.cb = 0;
+		_this1.ca = 1;
 		this.g.fullScreenRect();
 		let _this2 = this.g;
 		_this2.gl.enable(3042);
@@ -1343,46 +1264,6 @@ class Main extends pot_core_App {
 		let _this3 = this.g;
 		_this3.gl.enable(3042);
 		_this3.gl.blendFuncSeparate(770,771,1,1);
-		let _this4 = this.g.localObjWriter;
-		_this4.cr = 0;
-		_this4.cg = 0;
-		_this4.cb = 0;
-		_this4.ca = 0.4;
-		this.g.rect(this.barX,this.barY,this.barW + this.barPad * 2,this.barH + this.barPad * 2);
-		let _this5 = this.g.localObjWriter;
-		_this5.cr = 0.7;
-		_this5.cg = 0.7;
-		_this5.cb = 0.7;
-		_this5.ca = 1;
-		this.g.rect(this.barX + this.barPad,this.barY + this.barPad + this.barH * 0.5 - this.barH2 * 0.5,this.barW * this.barT,this.barH2);
-		let _this6 = this.g.localObjWriter;
-		_this6.cr = 0.5;
-		_this6.cg = 0.5;
-		_this6.cb = 0.5;
-		_this6.ca = 1;
-		this.g.rect(this.barX + this.barPad + 0.3 * this.barW - this.barW2 * 0.25,this.barY + this.barPad,this.barW2 * 0.5,this.barH);
-		let _this7 = this.g.localObjWriter;
-		_this7.cr = 1;
-		_this7.cg = 1;
-		_this7.cb = 1;
-		_this7.ca = 1;
-		this.g.rect(this.barX + this.barPad + this.barT * (this.barW - this.barW2),this.barY + this.barPad,this.barW2,this.barH);
-		this.g.currentTexture = this.speedTextTexture;
-		let a4 = this.speedTextFocusAlpha;
-		if(a4 == null) {
-			a4 = 1;
-		}
-		let _this8 = this.g.localObjWriter;
-		let a5 = a4;
-		if(a5 == null) {
-			a5 = 1;
-		}
-		_this8.cr = 1;
-		_this8.cg = 1;
-		_this8.cb = 1;
-		_this8.ca = a5;
-		this.g.rect(this.barX + this.barPad + this.barT * this.barW - this.speedTextTexture.width * 0.5,this.barY - this.speedTextTexture.height,this.speedTextTexture.width,this.speedTextTexture.height);
-		this.g.currentTexture = null;
 		_this.endScene();
 	}
 	static showError(html) {
@@ -1394,7 +1275,7 @@ class Main extends pot_core_App {
 	static main() {
 		let canvas = window.document.getElementById("canvas");
 		if(canvas.getContext("webgl2") == null) {
-			Main.showError("WebGL 2 não está disponível neste navegador.");
+			Main.showError("WebGL 2 is not available in this browser.");
 			return;
 		}
 		new Main(canvas);
